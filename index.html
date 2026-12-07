@@ -6,6 +6,31 @@
 <title>Chromebook DOS Desk</title>
 <link rel="stylesheet"
       href="https://v8.js-dos.com/latest/js-dos.css">
+<script>
+// Install diagnostics BEFORE the external library executes.
+window.dosDeskDiagnostics = [];
+window.addEventListener("error", function (event) {
+  var message = event.message || "Resource failed to load";
+  var source = event.filename || (event.target && event.target.src) || "";
+  var detail = message + (source ? " | " + source : "") +
+    (event.lineno ? ":" + event.lineno + ":" + event.colno : "");
+  if (event.error && event.error.stack) detail += "\n" + event.error.stack;
+  window.dosDeskDiagnostics.push(detail);
+}, true);
+window.addEventListener("unhandledrejection", function (event) {
+  var reason = event.reason;
+  window.dosDeskDiagnostics.push("Unhandled promise: " +
+    (reason && (reason.stack || reason.message) || String(reason)));
+});
+window.addEventListener("securitypolicyviolation", function (event) {
+  window.dosDeskDiagnostics.push("Security policy: " +
+    event.violatedDirective + " blocked " + event.blockedURI);
+});
+</script>
+<!-- Static loading follows the official js-dos embedding pattern.
+     Anonymous CORS requests allow detailed errors when the CDN permits it. -->
+<script crossorigin="anonymous"
+        src="https://v8.js-dos.com/latest/js-dos.js"></script>
 <style>
 :root {
   color-scheme: dark;
@@ -333,84 +358,23 @@ async function guard(task) {
 }
 
 async function loadEngine() {
-  if (typeof window.Dos === "function") return;
+  log("DOS Desk / static-loader revision. Secure context: " + window.isSecureContext);
+  for (const detail of window.dosDeskDiagnostics.splice(0)) log(detail);
 
-  status("Loading js-dos and waiting for its Dos API…");
-  await new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://v8.js-dos.com/latest/js-dos.js";
-    script.crossOrigin = "anonymous";
-    let loaded = false;
-    let completed = false;
-    let poll;
-    let timer;
-    const diagnostics = [];
+  if (!window.isSecureContext) {
+    throw new Error(
+      "Open the published HTTPS address in a normal Chrome tab. " +
+      "A downloaded file or an insecure non-localhost HTTP page is not supported."
+    );
+  }
 
-    function runtimeError(event) {
-      const detail = event.message || "Unidentified script execution error";
-      diagnostics.push(detail);
-      log("During engine initialization: " + detail);
-    }
-
-    function policyError(event) {
-      const detail = "Content Security Policy blocked " +
-        event.blockedURI + " (" + event.effectiveDirective + ")";
-      diagnostics.push(detail);
-      log(detail);
-    }
-
-    function finish(error) {
-      if (completed) return;
-      completed = true;
-      clearInterval(poll);
-      clearTimeout(timer);
-      window.removeEventListener("error", runtimeError);
-      document.removeEventListener("securitypolicyviolation", policyError);
-      script.onload = null;
-      script.onerror = null;
-      if (error) {
-        script.remove();
-        reject(error);
-      } else {
-        log("js-dos Dos API is ready.");
-        resolve();
-      }
-    }
-
-    window.addEventListener("error", runtimeError);
-    document.addEventListener("securitypolicyviolation", policyError);
-
-    // A script load event is not proof that its public API is ready.
-    poll = setInterval(() => {
-      if (typeof window.Dos === "function") finish();
-    }, 100);
-
-    timer = setTimeout(() => {
-      const detail = diagnostics.length
-        ? " Captured browser diagnostics: " + diagnostics.join(" | ")
-        : " No execution error was exposed to the page. Check the first " +
-          "red error in Chrome DevTools Console for the underlying cause.";
-      finish(new Error(
-        (loaded
-          ? "The js-dos script load event fired, but window.Dos remained " +
-            "unavailable after 30 seconds."
-          : "The js-dos script did not finish loading within 30 seconds.") +
-        detail
-      ));
-    }, 30000);
-
-    script.onload = () => {
-      loaded = true;
-      if (typeof window.Dos === "function") finish();
-      else log("Script load event received; waiting for API initialization…");
-    };
-    script.onerror = () => finish(new Error(
-      "Chrome could not load the js-dos script. Inspect the Console and " +
-      "Network panels for the blocked or failed request." +
-      (diagnostics.length ? " " + diagnostics.join(" | ") : "")
-    ));
-    document.head.append(script);
-  });
+  if (typeof window.Dos !== "function") {
+    throw new Error(
+      "The js-dos script did not initialize. See the diagnostic lines above. " +
+      "This is a script-load or script-execution failure, not a game download timeout. " +
+      "Open the published page directly, outside any editor preview."
+    );
+  }
 }
 
 async function fetchBundle(url) {
