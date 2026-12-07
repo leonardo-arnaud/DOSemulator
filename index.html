@@ -335,27 +335,80 @@ async function guard(task) {
 async function loadEngine() {
   if (typeof window.Dos === "function") return;
 
+  status("Loading js-dos and waiting for its Dos API…");
   await new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = "https://v8.js-dos.com/latest/js-dos.js";
+    script.crossOrigin = "anonymous";
+    let loaded = false;
+    let completed = false;
+    let poll;
+    let timer;
+    const diagnostics = [];
 
-    const timer = setTimeout(() => {
-      script.remove();
-      reject(new Error(
-        "js-dos CDN did not respond within 25 seconds. Check the connection " +
-        "or whether this Chromebook blocks external emulator resources."
+    function runtimeError(event) {
+      const detail = event.message || "Unidentified script execution error";
+      diagnostics.push(detail);
+      log("During engine initialization: " + detail);
+    }
+
+    function policyError(event) {
+      const detail = "Content Security Policy blocked " +
+        event.blockedURI + " (" + event.effectiveDirective + ")";
+      diagnostics.push(detail);
+      log(detail);
+    }
+
+    function finish(error) {
+      if (completed) return;
+      completed = true;
+      clearInterval(poll);
+      clearTimeout(timer);
+      window.removeEventListener("error", runtimeError);
+      document.removeEventListener("securitypolicyviolation", policyError);
+      script.onload = null;
+      script.onerror = null;
+      if (error) {
+        script.remove();
+        reject(error);
+      } else {
+        log("js-dos Dos API is ready.");
+        resolve();
+      }
+    }
+
+    window.addEventListener("error", runtimeError);
+    document.addEventListener("securitypolicyviolation", policyError);
+
+    // A script load event is not proof that its public API is ready.
+    poll = setInterval(() => {
+      if (typeof window.Dos === "function") finish();
+    }, 100);
+
+    timer = setTimeout(() => {
+      const detail = diagnostics.length
+        ? " Captured browser diagnostics: " + diagnostics.join(" | ")
+        : " No execution error was exposed to the page. Check the first " +
+          "red error in Chrome DevTools Console for the underlying cause.";
+      finish(new Error(
+        (loaded
+          ? "The js-dos script load event fired, but window.Dos remained " +
+            "unavailable after 30 seconds."
+          : "The js-dos script did not finish loading within 30 seconds.") +
+        detail
       ));
-    }, 25000);
+    }, 30000);
 
     script.onload = () => {
-      clearTimeout(timer);
-      if (typeof window.Dos === "function") resolve();
-      else reject(new Error("js-dos loaded without its expected Dos API."));
+      loaded = true;
+      if (typeof window.Dos === "function") finish();
+      else log("Script load event received; waiting for API initialization…");
     };
-    script.onerror = () => {
-      clearTimeout(timer);
-      reject(new Error("Could not load the js-dos engine from its CDN."));
-    };
+    script.onerror = () => finish(new Error(
+      "Chrome could not load the js-dos script. Inspect the Console and " +
+      "Network panels for the blocked or failed request." +
+      (diagnostics.length ? " " + diagnostics.join(" | ") : "")
+    ));
     document.head.append(script);
   });
 }
