@@ -4,33 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chromebook DOS Desk</title>
-<link rel="stylesheet"
-      href="https://v8.js-dos.com/latest/js-dos.css">
 <script>
-// Install diagnostics BEFORE the external library executes.
 window.dosDeskDiagnostics = [];
+window.dosDeskEngineState = "loading";
 window.addEventListener("error", function (event) {
-  var message = event.message || "Resource failed to load";
-  var source = event.filename || (event.target && event.target.src) || "";
-  var detail = message + (source ? " | " + source : "") +
-    (event.lineno ? ":" + event.lineno + ":" + event.colno : "");
-  if (event.error && event.error.stack) detail += "\n" + event.error.stack;
-  window.dosDeskDiagnostics.push(detail);
+  var message = (event.message || "Resource load failed") +
+    " | " + (event.filename || (event.target && event.target.src) || "") +
+    (event.lineno ? ":" + event.lineno : "");
+  window.dosDeskDiagnostics.push(message);
+  if (window.dosDeskMonitor) window.dosDeskMonitor.note(message);
 }, true);
 window.addEventListener("unhandledrejection", function (event) {
   var reason = event.reason;
-  window.dosDeskDiagnostics.push("Unhandled promise: " +
-    (reason && (reason.stack || reason.message) || String(reason)));
+  var message = "Promise error: " + (reason && (reason.stack || reason.message) || String(reason));
+  window.dosDeskDiagnostics.push(message);
+  if (window.dosDeskMonitor) window.dosDeskMonitor.note(message);
 });
 window.addEventListener("securitypolicyviolation", function (event) {
-  window.dosDeskDiagnostics.push("Security policy: " +
-    event.violatedDirective + " blocked " + event.blockedURI);
+  var message = "Security policy blocked " + event.blockedURI + " (" + event.violatedDirective + ")";
+  window.dosDeskDiagnostics.push(message);
+  if (window.dosDeskMonitor) window.dosDeskMonitor.note(message);
 });
 </script>
-<!-- Static loading follows the official js-dos embedding pattern.
-     Anonymous CORS requests allow detailed errors when the CDN permits it. -->
-<script crossorigin="anonymous"
-        src="https://v8.js-dos.com/latest/js-dos.js"></script>
+<!-- Static async loading: a slow CDN must not block database startup. -->
+<script async crossorigin="anonymous"
+        src="https://v8.js-dos.com/latest/js-dos.js"
+        onload="window.dosDeskEngineState = typeof window.Dos === 'function' ? 'ready' : 'API missing'"
+        onerror="window.dosDeskEngineState = 'load failed'"></script>
+<link rel="stylesheet"
+      href="https://v8.js-dos.com/latest/js-dos.css">
 <style>
 :root {
   color-scheme: dark;
@@ -192,9 +194,101 @@ input[type=file] { display: none; }
   </div>
 
   <div id="status" role="status" aria-live="polite">
-    Opening database…
+    Waiting for application JavaScript…
+  </div>
+  <div style="padding:0 16px 12px;font-family:Consolas,monospace">
+    <strong>Startup monitor · diagnostic revision 2</strong>
+    <p id="startup-stage" role="status">0 / 4 checks completed — waiting for main script</p>
+    <progress id="startup-progress" max="4" value="0" aria-label="Completed startup checks" style="width:100%;accent-color:#83ffad"></progress>
+    <p id="startup-clock">Monitor waiting to start.</p>
+    <p id="engine-state">Emulator script: waiting for diagnostics.</p>
+    <p id="startup-help">The counter measures completed checks, not download percentage.</p>
+    <button id="copy-diagnostics" type="button">Copy diagnostics</button>
+    <noscript>JavaScript is disabled. Enable JavaScript for this website to run DOS Desk.</noscript>
   </div>
   <pre id="log" aria-label="Diagnostic log"></pre>
+  <script>
+  (function () {
+    var start = performance.now();
+    var changed = start;
+    var done = false;
+    var failed = false;
+    var completed = 0;
+    var messages = window.dosDeskDiagnostics.slice();
+    function element(id) { return document.getElementById(id); }
+    function note(message) {
+      messages.push(message);
+      element("log").textContent += new Date().toLocaleTimeString() + "  " + message + "\n";
+      element("log").scrollTop = element("log").scrollHeight;
+    }
+    function tick() {
+      var now = performance.now();
+      element("startup-clock").textContent =
+        (done ? "Startup finished" : failed ? "Startup failed" : "JavaScript monitor responding") +
+        " · " + Math.floor((now - start) / 1000) + " seconds since monitor started" +
+        (!done && !failed ? " · " + Math.floor((now - changed) / 1000) + " seconds at current checkpoint" : "");
+      element("engine-state").textContent = "Emulator script: " +
+        (typeof window.Dos === "function" ? "Dos API available" : window.dosDeskEngineState);
+      if (!done && !failed && now - changed > 20000) {
+        element("startup-help").textContent =
+          "No checkpoint completed for 20 seconds. This is not proof of progress. " +
+          "Copy diagnostics. If the main script never started, it may have failed or been blocked.";
+      }
+    }
+    window.dosDeskMonitor = {
+      note: note,
+      step: function (count, label) {
+        if (failed) return;
+        completed = count;
+        changed = performance.now();
+        element("startup-progress").value = count;
+        element("startup-stage").textContent = count + " / 4 checks completed — " + label;
+        note(label);
+        tick();
+      },
+      finish: function () {
+        done = true;
+        this.step(4, "Browser, database open, database read/write, and library checks passed");
+        element("startup-help").textContent =
+          "Application startup passed. This does not yet mean DOS is running. Choose a program, then click Play.";
+        tick();
+      },
+      fail: function (error) {
+        failed = true;
+        var message = error && error.message || String(error);
+        element("startup-stage").textContent = completed + " / 4 checks completed — FAILED: " + message;
+        element("status").textContent = "Startup failed: " + message;
+        element("startup-help").textContent = "Copy diagnostics below. Do not clear site data; that can erase saves.";
+        note(message);
+        tick();
+      }
+    };
+    element("copy-diagnostics").onclick = async function () {
+      var text = ["DOS Desk diagnostic revision 2", "Protocol: " + location.protocol,
+        "Secure context: " + window.isSecureContext, "Embedded page: " + (window.self !== window.top),
+        element("startup-stage").textContent, element("startup-clock").textContent,
+        element("engine-state").textContent, element("status").textContent,
+        element("log").textContent].join("\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        this.textContent = "Diagnostics copied";
+      } catch (error) {
+        var area = document.createElement("textarea");
+        area.value = text;
+        area.readOnly = true;
+        area.style.cssText = "display:block;width:100%;min-height:180px;margin-top:12px";
+        this.parentNode.appendChild(area);
+        area.select();
+        this.textContent = "Select the diagnostics below and press Ctrl+C";
+      }
+    };
+    for (var i = 0; i < messages.length; i++) {
+      element("log").textContent += messages[i] + "\n";
+    }
+    tick();
+    setInterval(tick, 1000);
+  })();
+  </script>
 
   <details>
     <summary>Instructions, disk images, shortcuts, and storage</summary>
@@ -256,6 +350,8 @@ input[type=file] { display: none; }
 
 <script>
 "use strict";
+// Keep application names private, including status (also a native Window property).
+(function () {
 
 const $ = id => document.getElementById(id);
 const encoder = new TextEncoder();
@@ -288,24 +384,53 @@ function report(error) {
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
+    let expired = false;
     const request = indexedDB.open("dos-desk", 1);
+    const timer = setTimeout(() => {
+      expired = true;
+      reject(new Error("IndexedDB open did not finish within 15 seconds. Close other DOS Desk tabs, then reload this HTTPS page directly. No data has been deleted."));
+    }, 15000);
     request.onupgradeneeded = () => {
-      request.result.createObjectStore("programs", { keyPath: "id" });
+      if (expired) { request.transaction.abort(); return; }
+      status("Database responded: preparing storage structure…");
+      if (!request.result.objectStoreNames.contains("programs"))
+        request.result.createObjectStore("programs", { keyPath: "id" });
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-    request.onblocked = () =>
-      status("Database upgrade blocked. Close other DOS Desk tabs.");
+    request.onsuccess = () => {
+      clearTimeout(timer);
+      if (expired) { request.result.close(); return; }
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      clearTimeout(timer);
+      reject(request.error || new Error("IndexedDB could not open."));
+    };
+    request.onblocked = () => {
+      status("Database upgrade is blocked by another open connection. Close other DOS Desk tabs, then reload.");
+      window.dosDeskMonitor.note("IndexedDB emitted a blocked event.");
+    };
   });
 }
 
 function database(mode, operation) {
   return new Promise((resolve, reject) => {
+    if (!db) { reject(new Error("The database is not ready.")); return; }
     const tx = db.transaction("programs", mode);
-    const request = operation(tx.objectStore("programs"));
-    tx.oncomplete = () => resolve(request.result);
-    tx.onerror = () => reject(tx.error || request.error);
-    tx.onabort = () => reject(tx.error || new Error("Database aborted."));
+    let request;
+    const timer = setTimeout(() => {
+      reject(new Error("IndexedDB " + mode + " transaction exceeded 30 seconds. Its completion is unconfirmed; reload before retrying."));
+      try { tx.abort(); } catch (error) { /* Already finished. */ }
+    }, 30000);
+    tx.oncomplete = () => { clearTimeout(timer); resolve(request.result); };
+    tx.onerror = () => { clearTimeout(timer); reject(tx.error || request?.error || new Error("Database transaction failed.")); };
+    tx.onabort = () => { clearTimeout(timer); reject(tx.error || new Error("Database transaction aborted.")); };
+    try {
+      request = operation(tx.objectStore("programs"));
+    } catch (error) {
+      clearTimeout(timer);
+      try { tx.abort(); } catch (ignored) { /* Already inactive. */ }
+      reject(error);
+    }
   });
 }
 
@@ -358,22 +483,16 @@ async function guard(task) {
 }
 
 async function loadEngine() {
-  log("DOS Desk / static-loader revision. Secure context: " + window.isSecureContext);
-  for (const detail of window.dosDeskDiagnostics.splice(0)) log(detail);
-
-  if (!window.isSecureContext) {
-    throw new Error(
-      "Open the published HTTPS address in a normal Chrome tab. " +
-      "A downloaded file or an insecure non-localhost HTTP page is not supported."
-    );
-  }
-
-  if (typeof window.Dos !== "function") {
-    throw new Error(
-      "The js-dos script did not initialize. See the diagnostic lines above. " +
-      "This is a script-load or script-execution failure, not a game download timeout. " +
-      "Open the published page directly, outside any editor preview."
-    );
+  if (typeof window.Dos === "function") return;
+  status("Waiting for the emulator script. Database startup has already passed.");
+  const started = performance.now();
+  while (typeof window.Dos !== "function") {
+    const state = window.dosDeskEngineState;
+    if (state !== "loading")
+      throw new Error("Emulator script: " + state + ". Use Copy diagnostics for the captured errors.");
+    if (performance.now() - started > 25000)
+      throw new Error("The emulator script has not provided its API after 25 seconds. The database is separate and has already opened.");
+    await new Promise(resolve => setTimeout(resolve, 200));
   }
 }
 
@@ -765,29 +884,40 @@ window.addEventListener("beforeunload", event => {
 });
 
 (async () => {
+  const monitor = window.dosDeskMonitor;
   try {
-    if (!["https:", "http:"].includes(location.protocol))
-      throw new Error(
-        "Open this app through an HTTPS website, not directly as a local file."
-      );
-
+    monitor.step(0, "Main application script started; checking browser capabilities");
+    if (location.protocol !== "https:" || !window.isSecureContext)
+      throw new Error("Open the published HTTPS website directly in Chrome, not a downloaded local HTML file.");
     if (!window.indexedDB || !window.WebAssembly)
       throw new Error("This browser lacks IndexedDB or WebAssembly support.");
 
+    monitor.step(1, "Browser capabilities passed; opening IndexedDB (15-second limit)");
+    status("Opening database — waiting for an actual IndexedDB response…");
     db = await openDatabase();
     db.onversionchange = () => {
       db.close();
       status("Database changed in another tab. Reload this page.");
     };
+    monitor.step(2, "Database opened; checking the workspace record");
+    status("Database opened. Checking workspace storage…");
 
-    if (!await get("workspace"))
+    const workspace = await get("workspace");
+    if (!workspace) {
       await put({ id: "workspace", title: "DOS Workspace" });
-
+    } else {
+      // Write the existing record unchanged to verify write permission too.
+      await put(workspace);
+    }
+    monitor.step(3, "Database read/write completed; building program library");
     await renderLibrary();
+    monitor.finish();
     status("Ready. Choose DOS Workspace or add Digger.");
   } catch (error) {
-    report(error);
+    monitor.fail(error);
+    console.error(error);
   }
+})();
 })();
 </script>
 </body>
