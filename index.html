@@ -1,779 +1,777 @@
-html
-Copy
-<!doctype html>  
-<html lang="en">  
-<head>  
-<meta charset="utf-8">  
-<meta name="viewport" content="width=device-width,initial-scale=1">  
-<title>Chromebook DOS Desk</title>  
-<link rel="stylesheet"  
-      href="https://v8.js-dos.com/latest/js-dos.css">  
-<style>  
-:root {  
-  color-scheme: dark;  
-  font-family: system-ui, sans-serif;  
-  background: #10151e;  
-  color: #e0e7f2;  
-}  
-* { box-sizing: border-box; }  
-body { margin: 0; }  
-header, .toolbar {  
-  display: flex;  
-  align-items: center;  
-  flex-wrap: wrap;  
-  gap: 9px;  
-  padding: 12px 16px;  
-  border-bottom: 1px solid #303c50;  
-}  
-header h1 { font-size: 19px; margin: 0 auto 0 0; }  
-button, .file-button {  
-  display: inline-block;  
-  border: 1px solid #465770;  
-  border-radius: 7px;  
-  background: #202d40;  
-  color: #edf3ff;  
-  padding: 9px 12px;  
-  cursor: pointer;  
-  font: inherit;  
-}  
-button:hover, .file-button:hover { background: #304463; }  
-button:disabled { opacity: .5; cursor: wait; }  
-button:focus-visible, summary:focus-visible {  
-  outline: 2px solid #72eeb0;  
-  outline-offset: 3px;  
-}  
-main {  
-  display: grid;  
-  grid-template-columns: 260px minmax(0, 1fr);  
-  min-height: calc(100vh - 61px);  
-}  
-aside {  
-  padding: 16px;  
-  border-right: 1px solid #303c50;  
-}  
-section { min-width: 0; }  
-h2 { font-size: 15px; margin-top: 22px; }  
-p, li, small { line-height: 1.5; }  
-small, .muted { color: #a7b5c9; }  
-#library { display: grid; gap: 8px; }  
-.library-row { display: flex; gap: 5px; }  
-.library-row button:first-child {  
-  flex: 1; text-align: left; overflow-wrap: anywhere;  
-}  
-.library-row .selected { border-color: #72eeb0; }  
-#screen {  
-  position: relative;  
-  height: min(72vh, 760px);  
-  min-height: 400px;  
-  background: #000;  
-}  
-#dos { width: 100%; height: 100%; }  
-#placeholder {  
-  padding: 28px;  
-  color: #83ffad;  
-  font: 16px/1.7 monospace;  
-}  
-#screen:fullscreen { width: 100vw; height: 100vh; }  
-#status { padding: 11px 16px; color: #83ffad; }  
-#log {  
-  margin: 0;  
-  padding: 12px 16px;  
-  height: 110px;  
-  overflow: auto;  
-  white-space: pre-wrap;  
-  font: 12px/1.5 monospace;  
-  color: #b6c7df;  
-  background: #0b1018;  
-}  
-details { padding: 14px 16px; }  
-summary { cursor: pointer; }  
-code { color: #99efbb; }  
-input[type=file] { display: none; }  
-#file-list {  
-  max-height: 230px;  
-  overflow: auto;  
-  font: 12px/1.6 monospace;  
-  white-space: pre-wrap;  
-}  
-.notice {  
-  margin: 10px 0;  
-  padding: 10px;  
-  background: #253049;  
-  border-radius: 6px;  
-}  
-@media (max-width: 800px) {  
-  main { grid-template-columns: 1fr; }  
-  aside { border-right: 0; border-bottom: 1px solid #303c50; }  
-  #screen { min-height: 360px; height: 65vh; }  
-}  
-</style>  
-</head>  
-<body>  
-<header>  
-  <h1>DOS Desk <small>Chromebook edition</small></h1>  
-  <button id="storage">Protect local storage</button>  
-</header>  
-  
-<main>  
-<aside>  
-  <h2>Program library</h2>  
-  <div id="library"></div>  
-  <p><button id="digger">Add / run Digger</button></p>  
-  
-  <label class="file-button">  
-    Import .jsdos / restore backup  
-    <input id="bundle" type="file" accept=".jsdos">  
-  </label>  
-  
-  <p class="muted">  
-    Digger downloads on first use. Imported bundles and saved  
-    files stay in this browser profile on this website.  
-  </p>  
-  
-  <h2>Files in the active program</h2>  
-  <button id="refresh">Refresh file list</button>  
-  <pre id="file-list">Start a program to inspect its files.</pre>  
-  
-  <div class="notice">  
-    Save inside the game first. “Save files” preserves disk  
-    changes, not the current CPU/RAM state.  
-  </div>  
-</aside>  
-  
-<section>  
-  <div class="toolbar">  
-    <label class="file-button">  
-      Upload files  
-      <input id="files" type="file" multiple>  
-    </label>  
-    <label class="file-button">  
-      Upload folder  
-      <input id="folder" type="file" webkitdirectory multiple>  
-    </label>  
-    <button id="save">Save files</button>  
-    <button id="backup">Download backup</button>  
-    <button id="pause">Pause</button>  
-    <button id="fullscreen">Fullscreen</button>  
-    <button id="restart">Restart DOS</button>  
-  </div>  
-  
-  <div id="screen">  
-    <div id="dos">  
-      <div id="placeholder">  
-        DOS Desk<br>  
-        Browser-based DOSBox / WebAssembly<br><br>  
-        Choose DOS Workspace to begin.<br>  
-        No Linux environment required.  
-      </div>  
-    </div>  
-  </div>  
-  
-  <div id="status" role="status" aria-live="polite">  
-    Opening database…  
-  </div>  
-  <pre id="log" aria-label="Diagnostic log"></pre>  
-  
-  <details>  
-    <summary>Instructions, disk images, shortcuts, and storage</summary>  
-    <ul>  
-      <li>  
-        In DOS Workspace, enter <code>DIR</code> to list files.  
-        Run a program by typing its filename, such as  
-        <code>GAME.EXE</code>.  
-      </li>  
-      <li>  
-        Enter <code>DEMO</code> for the included batch demonstration.  
-        It writes a small file you can use to check persistence.  
-      </li>  
-      <li>  
-        Upload the complete game folder, not only its executable.  
-        Games often require data files beside the executable.  
-        Folder uploads preserve the selected folder’s contents  
-        relative to the DOS drive root.  
-      </li>  
-      <li>  
-        Uploaded files are placed on the emulated C: drive.  
-        If a running game does not see new files, save your game,  
-        choose Save files, then Restart DOS.  
-      </li>  
-      <li>  
-        For a floppy image named <code>DISK.IMG</code>, use  
-        <code>IMGMOUNT A C:\DISK.IMG -t floppy</code>, then  
-        <code>A:</code>. For an ISO, use  
-        <code>IMGMOUNT D C:\DISC.ISO -t iso</code>.  
-        Some images require additional DOSBox configuration;  
-        accepting an upload does not guarantee it can boot.  
-      </li>  
-      <li>  
-        Click the emulator before typing. Game keyboard controls  
-        are passed to DOS. Ctrl+Alt+S saves files; Ctrl+Alt+F toggles  
-        fullscreen when Chrome does not reserve those shortcuts.  
-        The toolbar is always an alternative.  
-      </li>  
-      <li>  
-        Filesystem snapshots are saved approximately every minute  
-        while running and before switching programs. Use Save files  
-        before closing the tab: browser shutdown cannot reliably  
-        finish asynchronous saving.  
-      </li>  
-      <li>  
-        IndexedDB storage is local to this website and Chrome profile.  
-        It is not cloud synchronization. Clearing site data removes it.  
-        Download backups regularly; private browsing is not suitable  
-        for durable saves.  
-      </li>  
-      <li>  
-        The page and emulator assets need a network connection on  
-        initial loading. This implementation is not a fully offline PWA.  
-      </li>  
-    </ul>  
-  </details>  
-</section>  
-</main>  
-  
-<script>  
-"use strict";  
-  
-const $ = id => document.getElementById(id);  
-const encoder = new TextEncoder();  
-  
-let db;  
-let player = null;  
-let active = null;  
-let objectURL = null;  
-let busy = false;  
-let saving = null;  
-let ready = false;  
-let paused = false;  
-let bootTimer = null;  
-  
-function log(message) {  
-  $("log").textContent +=  
-    new Date().toLocaleTimeString() + "  " + message + "\n";  
-  $("log").scrollTop = $("log").scrollHeight;  
-}  
-  
-function status(message) {  
-  $("status").textContent = message;  
-  log(message);  
-}  
-  
-function report(error) {  
-  console.error(error);  
-  status("Error: " + (error?.message || String(error)));  
-}  
-  
-function openDatabase() {  
-  return new Promise((resolve, reject) => {  
-    const request = indexedDB.open("dos-desk", 1);  
-    request.onupgradeneeded = () => {  
-      request.result.createObjectStore("programs", { keyPath: "id" });  
-    };  
-    request.onsuccess = () => resolve(request.result);  
-    request.onerror = () => reject(request.error);  
-    request.onblocked = () =>  
-      status("Database upgrade blocked. Close other DOS Desk tabs.");  
-  });  
-}  
-  
-function database(mode, operation) {  
-  return new Promise((resolve, reject) => {  
-    const tx = db.transaction("programs", mode);  
-    const request = operation(tx.objectStore("programs"));  
-    tx.oncomplete = () => resolve(request.result);  
-    tx.onerror = () => reject(tx.error || request.error);  
-    tx.onabort = () => reject(tx.error || new Error("Database aborted."));  
-  });  
-}  
-  
-const get = id => database("readonly", store => store.get(id));  
-const put = item => database("readwrite", store => store.put(item));  
-const all = () => database("readonly", store => store.getAll());  
-  
-async function renderLibrary() {  
-  $("library").replaceChildren();  
-  for (const item of await all()) {  
-    const row = document.createElement("div");  
-    row.className = "library-row";  
-  
-    const run = document.createElement("button");  
-    run.textContent = item.title;  
-    run.className = active?.id === item.id ? "selected" : "";  
-    run.onclick = () => guard(() => launch(item.id));  
-    row.append(run);  
-  
-    if (item.id !== "workspace") {  
-      const remove = document.createElement("button");  
-      remove.textContent = "×";  
-      remove.setAttribute("aria-label", "Delete " + item.title);  
-      remove.onclick = () => guard(async () => {  
-        if (active?.id === item.id)  
-          throw new Error("Switch to DOS Workspace before deleting this program.");  
-        if (!confirm("Delete this program and its local saves?")) return;  
-        await database("readwrite", store => store.delete(item.id));  
-        await renderLibrary();  
-      });  
-      row.append(remove);  
-    }  
-    $("library").append(row);  
-  }  
-}  
-  
-async function guard(task) {  
-  if (busy) {  
-    status("Another operation is in progress.");  
-    return;  
-  }  
-  busy = true;  
-  try {  
-    await task();  
-  } catch (error) {  
-    report(error);  
-  } finally {  
-    busy = false;  
-  }  
-}  
-  
-async function loadEngine() {  
-  if (typeof window.Dos === "function") return;  
-  
-  await new Promise((resolve, reject) => {  
-    const script = document.createElement("script");  
-    script.src = "https://v8.js-dos.com/latest/js-dos.js";  
-  
-    const timer = setTimeout(() => {  
-      script.remove();  
-      reject(new Error(  
-        "js-dos CDN did not respond within 25 seconds. Check the connection " +  
-        "or whether this Chromebook blocks external emulator resources."  
-      ));  
-    }, 25000);  
-  
-    script.onload = () => {  
-      clearTimeout(timer);  
-      if (typeof window.Dos === "function") resolve();  
-      else reject(new Error("js-dos loaded without its expected Dos API."));  
-    };  
-    script.onerror = () => {  
-      clearTimeout(timer);  
-      reject(new Error("Could not load the js-dos engine from its CDN."));  
-    };  
-    document.head.append(script);  
-  });  
-}  
-  
-async function fetchBundle(url) {  
-  const controller = new AbortController();  
-  const timer = setTimeout(() => controller.abort(), 30000);  
-  try {  
-    const response = await fetch(url, { signal: controller.signal });  
-    if (!response.ok)  
-      throw new Error("Bundle download returned HTTP " + response.status);  
-  
-    const bytes = new Uint8Array(await response.arrayBuffer());  
-    if (bytes[0] !== 0x50 || bytes[1] !== 0x4b)  
-      throw new Error("The server did not return a ZIP-based js-dos bundle.");  
-    return bytes;  
-  } catch (error) {  
-    if (error.name === "AbortError")  
-      throw new Error("Bundle download timed out after 30 seconds.");  
-    throw error;  
-  } finally {  
-    clearTimeout(timer);  
-  }  
-}  
-  
-const workspaceConfig = `  
-[sdl]  
-autolock=false  
-[dosbox]  
-memsize=32  
-[cpu]  
-core=auto  
-cycles=auto  
-[mixer]  
-rate=44100  
-[autoexec]  
-@echo off  
-mount c .  
-c:  
-cls  
-echo DOS Desk - persistent workspace  
-echo.  
-echo Type DIR to list files.  
-echo Type DEMO for the included demonstration.  
-echo Upload complete game folders using the toolbar.  
-echo.  
-`;  
-  
-const demoBatch = `@echo off  
-cls  
-echo ============================================  
-echo           DOS DESK DEMONSTRATION  
-echo ============================================  
-echo.  
-ver  
-echo.  
-echo Writing a test file to the emulated drive...  
-echo This file was created inside DOS.>PERSIST.TXT  
-echo.  
-type PERSIST.TXT  
-echo.  
-echo Click Save files, reopen this workspace,  
-echo then type TYPE PERSIST.TXT to check persistence.  
-echo.  
-pause  
-`;  
-  
-async function saveSnapshot(announce = true) {  
-  if (saving) return saving;  
-  if (!player || !active || !ready) return false;  
-  
-  const currentPlayer = player;  
-  const currentId = active.id;  
-  
-  saving = (async () => {  
-    const snapshot = await currentPlayer.editor.snapshot();  
-    const item = await get(currentId);  
-    if (!item) throw new Error("Active program is missing from the database.");  
-  
-    item.bundle = snapshot.bundle;  
-    item.savedAt = Date.now();  
-    await put(item);  
-  
-    for (const warning of snapshot.warnings || [])  
-      log("Snapshot warning: " + warning);  
-  
-    if (announce) status("Filesystem saved to IndexedDB.");  
-    return true;  
-  })();  
-  
-  try {  
-    return await saving;  
-  } finally {  
-    saving = null;  
-  }  
-}  
-  
-async function launch(id) {  
-  let item = await get(id);  
-  if (!item) throw new Error("Program was not found.");  
-  
-  await loadEngine();  
-  
-  if (!item.bundle && item.source) {  
-    status("Downloading " + item.title + " — 30-second timeout…");  
-    item.bundle = await fetchBundle(item.source);  
-    await put(item);  
-  }  
-  
-  if (player) {  
-    if (!ready)  
-      throw new Error(  
-        "The current emulator is still starting. If it remains stuck, " +  
-        "reload this page and choose the other program."  
-      );  
-  
-    await saveSnapshot(false);  
-    clearTimeout(bootTimer);  
-    await player.stop();  
-    player = null;  
-  }  
-  
-  if (objectURL) URL.revokeObjectURL(objectURL);  
-  objectURL = null;  
-  $("dos").replaceChildren();  
-  
-  active = item;  
-  ready = false;  
-  paused = false;  
-  $("pause").textContent = "Pause";  
-  
-  const options = {  
-    theme: "dark",  
-    lang: "en",  
-    backend: "dosbox",  
-    renderBackend: "canvas",  
-    renderAspect: "4/3",  
-    autoStart: false,  
-    autoSave: false,  
-    fsChanges: { local: false },  
-    onEvent(event) {  
-      if (event === "emu-ready")  
-        status("Engine ready. Click the player's Play button to start.");  
-      if (event === "ci-ready") {  
-        clearTimeout(bootTimer);  
-        ready = true;  
-        status(  
-          active.title +  
-          " is running. Click inside the emulator to use the keyboard."  
-        );  
-      }  
-      if (event === "bnd-play") {  
-        clearTimeout(bootTimer);  
-        status("Starting DOS…");  
-        bootTimer = setTimeout(() => {  
-          if (!ready) status(  
-            "DOS has not reported ready after 45 seconds. " +  
-            "Check the player for an error; reload if startup remains stuck."  
-          );  
-        }, 45000);  
-      }  
-    }  
-  };  
-  
-  if (item.bundle) {  
-    objectURL = URL.createObjectURL(  
-      new Blob([item.bundle], { type: "application/zip" })  
-    );  
-    options.url = objectURL;  
-  } else {  
-    options.dosboxConf = workspaceConfig;  
-    options.initFs = [  
-      { path: "DEMO.BAT", contents: encoder.encode(demoBatch) }  
-    ];  
-  }  
-  
-  status("Preparing " + item.title + "…");  
-  player = window.Dos($("dos"), options);  
-  player.setNoCloud(true);  
-  
-  bootTimer = setTimeout(() => {  
-    if (!ready) status(  
-      "If the player shows Play, click it. Otherwise inspect its error " +  
-      "message; emulator assets may still be loading."  
-    );  
-  }, 45000);  
-  
-  await renderLibrary();  
-  $("file-list").textContent = "Use Refresh file list after DOS starts.";  
-}  
-  
-function requireReady() {  
-  if (!player || !ready)  
-    throw new Error("Start a program and click Play before using this action.");  
-}  
-  
-function uploadPath(file, folderUpload) {  
-  let parts = (file.webkitRelativePath || file.name).split("/");  
-  if (folderUpload && parts.length > 1) parts.shift();  
-  
-  if (!parts.length || parts.some(part =>  
-    !part || part === "." || part === ".." ||  
-    /[\\:\x00-\x1f]/.test(part)  
-  )) throw new Error("Unsupported upload path: " + file.name);  
-  
-  return parts.join("/");  
-}  
-  
-async function uploadFiles(fileList, folderUpload) {  
-  requireReady();  
-  const files = Array.from(fileList);  
-  if (!files.length) return;  
-  
-  if (!confirm(  
-    "Upload " + files.length + " file(s) into this program? " +  
-    "Files with identical paths will be replaced."  
-  )) return;  
-  
-  const operations = [];  
-  for (const file of files) {  
-    operations.push({  
-      path: uploadPath(file, folderUpload),  
-      contents: new Uint8Array(await file.arrayBuffer())  
-    });  
-  }  
-  
-  await player.editor.files(operations);  
-  await saveSnapshot(false);  
-  status(  
-    "Uploaded and saved " + files.length +  
-    " file(s). Restart DOS if the running program does not see them."  
-  );  
-  await showFiles();  
-}  
-  
-async function showFiles() {  
-  requireReady();  
-  const root = await player.editor.tree();  
-  const lines = [];  
-  
-  function walk(node, prefix) {  
-    const path = [prefix, node.name].filter(Boolean).join("/");  
-    if (node.nodes !== null) {  
-      if (path) lines.push(path + "/");  
-      for (const child of node.nodes) walk(child, path);  
-    } else {  
-      lines.push(path + "  (" + (node.size ?? "?") + " bytes)");  
-    }  
-  }  
-  
-  walk(root, "");  
-  $("file-list").textContent = lines.join("\n") || "(empty)";  
-}  
-  
-function download(bytes, filename) {  
-  const url = URL.createObjectURL(  
-    new Blob([bytes], { type: "application/zip" })  
-  );  
-  const link = document.createElement("a");  
-  link.href = url;  
-  link.download = filename;  
-  document.body.append(link);  
-  link.click();  
-  link.remove();  
-  setTimeout(() => URL.revokeObjectURL(url), 60000);  
-}  
-  
-async function fullscreen() {  
-  if (document.fullscreenElement) await document.exitFullscreen();  
-  else await $("screen").requestFullscreen();  
-}  
-  
-$("digger").onclick = () => guard(async () => {  
-  if (!await get("digger")) {  
-    await put({  
-      id: "digger",  
-      title: "Digger",  
-      source: "https://v8.js-dos.com/bundles/digger.jsdos"  
-    });  
-  }  
-  await launch("digger");  
-});  
-  
-$("bundle").onchange = event => {  
-  const file = event.target.files[0];  
-  event.target.value = "";  
-  if (!file) return;  
-  
-  guard(async () => {  
-    const bytes = new Uint8Array(await file.arrayBuffer());  
-    if (bytes[0] !== 0x50 || bytes[1] !== 0x4b)  
-      throw new Error("This is not a ZIP-based .jsdos bundle.");  
-  
-    const id = crypto.randomUUID();  
-    await put({  
-      id,  
-      title: file.name.replace(/\.jsdos$/i, ""),  
-      bundle: bytes  
-    });  
-    await renderLibrary();  
-    status("Bundle imported. Its own player will validate its DOS configuration.");  
-    await launch(id);  
-  });  
-};  
-  
-for (const id of ["files", "folder"]) {  
-  $(id).onchange = event => {  
-    const files = Array.from(event.target.files);  
-    event.target.value = "";  
-    guard(() => uploadFiles(files, id === "folder"));  
-  };  
-}  
-  
-$("save").onclick = () => guard(async () => {  
-  requireReady();  
-  await saveSnapshot();  
-});  
-  
-$("refresh").onclick = () => guard(showFiles);  
-  
-$("backup").onclick = () => guard(async () => {  
-  requireReady();  
-  await saveSnapshot(false);  
-  const item = await get(active.id);  
-  const name = item.title.replace(/[^a-z0-9_-]/gi, "_");  
-  download(item.bundle, name + "-backup.jsdos");  
-  status("Backup download requested. Keep it outside browser site storage.");  
-});  
-  
-$("pause").onclick = () => guard(async () => {  
-  requireReady();  
-  paused = !paused;  
-  player.setPaused(paused);  
-  $("pause").textContent = paused ? "Resume" : "Pause";  
-  status(paused ? "Emulation paused." : "Emulation resumed.");  
-});  
-  
-$("fullscreen").onclick = () => guard(fullscreen);  
-  
-$("restart").onclick = () => guard(async () => {  
-  requireReady();  
-  if (!confirm(  
-    "Restart DOS? Unsaved in-game progress will be lost. " +  
-    "Filesystem changes will be saved first."  
-  )) return;  
-  const id = active.id;  
-  await launch(id);  
-});  
-  
-$("storage").onclick = () => guard(async () => {  
-  if (!navigator.storage?.persist)  
-    throw new Error("Persistent-storage requests are unavailable in this context.");  
-  
-  const granted = await navigator.storage.persist();  
-  status(granted  
-    ? "Chrome granted persistent storage. Backups are still recommended."  
-    : "Chrome did not grant persistent storage. Data is still saved, " +  
-      "but browser eviction remains possible.");  
-});  
-  
-document.addEventListener("keydown", event => {  
-  if (!event.ctrlKey || !event.altKey || event.repeat) return;  
-  if (event.code === "KeyS") {  
-    event.preventDefault();  
-    guard(async () => {  
-      requireReady();  
-      await saveSnapshot();  
-    });  
-  }  
-  if (event.code === "KeyF") {  
-    event.preventDefault();  
-    guard(fullscreen);  
-  }  
-}, true);  
-  
-setInterval(() => {  
-  if (!busy && ready && !saving) {  
-    guard(async () => {  
-      await saveSnapshot(false);  
-      log("Automatic filesystem snapshot saved.");  
-    });  
-  }  
-}, 60000);  
-  
-window.addEventListener("beforeunload", event => {  
-  if (ready) {  
-    event.preventDefault();  
-    event.returnValue = "";  
-  }  
-});  
-  
-(async () => {  
-  try {  
-    if (!["https:", "http:"].includes(location.protocol))  
-      throw new Error(  
-        "Open this app through an HTTPS website, not directly as a local file."  
-      );  
-  
-    if (!window.indexedDB || !window.WebAssembly)  
-      throw new Error("This browser lacks IndexedDB or WebAssembly support.");  
-  
-    db = await openDatabase();  
-    db.onversionchange = () => {  
-      db.close();  
-      status("Database changed in another tab. Reload this page.");  
-    };  
-  
-    if (!await get("workspace"))  
-      await put({ id: "workspace", title: "DOS Workspace" });  
-  
-    await renderLibrary();  
-    status("Ready. Choose DOS Workspace or add Digger.");  
-  } catch (error) {  
-    report(error);  
-  }  
-})();  
-</script>  
-</body>  
-</html>  
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chromebook DOS Desk</title>
+<link rel="stylesheet"
+      href="https://v8.js-dos.com/latest/js-dos.css">
+<style>
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #10151e;
+  color: #e0e7f2;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header, .toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #303c50;
+}
+header h1 { font-size: 19px; margin: 0 auto 0 0; }
+button, .file-button {
+  display: inline-block;
+  border: 1px solid #465770;
+  border-radius: 7px;
+  background: #202d40;
+  color: #edf3ff;
+  padding: 9px 12px;
+  cursor: pointer;
+  font: inherit;
+}
+button:hover, .file-button:hover { background: #304463; }
+button:disabled { opacity: .5; cursor: wait; }
+button:focus-visible, summary:focus-visible {
+  outline: 2px solid #72eeb0;
+  outline-offset: 3px;
+}
+main {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-height: calc(100vh - 61px);
+}
+aside {
+  padding: 16px;
+  border-right: 1px solid #303c50;
+}
+section { min-width: 0; }
+h2 { font-size: 15px; margin-top: 22px; }
+p, li, small { line-height: 1.5; }
+small, .muted { color: #a7b5c9; }
+#library { display: grid; gap: 8px; }
+.library-row { display: flex; gap: 5px; }
+.library-row button:first-child {
+  flex: 1; text-align: left; overflow-wrap: anywhere;
+}
+.library-row .selected { border-color: #72eeb0; }
+#screen {
+  position: relative;
+  height: min(72vh, 760px);
+  min-height: 400px;
+  background: #000;
+}
+#dos { width: 100%; height: 100%; }
+#placeholder {
+  padding: 28px;
+  color: #83ffad;
+  font: 16px/1.7 monospace;
+}
+#screen:fullscreen { width: 100vw; height: 100vh; }
+#status { padding: 11px 16px; color: #83ffad; }
+#log {
+  margin: 0;
+  padding: 12px 16px;
+  height: 110px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: 12px/1.5 monospace;
+  color: #b6c7df;
+  background: #0b1018;
+}
+details { padding: 14px 16px; }
+summary { cursor: pointer; }
+code { color: #99efbb; }
+input[type=file] { display: none; }
+#file-list {
+  max-height: 230px;
+  overflow: auto;
+  font: 12px/1.6 monospace;
+  white-space: pre-wrap;
+}
+.notice {
+  margin: 10px 0;
+  padding: 10px;
+  background: #253049;
+  border-radius: 6px;
+}
+@media (max-width: 800px) {
+  main { grid-template-columns: 1fr; }
+  aside { border-right: 0; border-bottom: 1px solid #303c50; }
+  #screen { min-height: 360px; height: 65vh; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>DOS Desk <small>Chromebook edition</small></h1>
+  <button id="storage">Protect local storage</button>
+</header>
+
+<main>
+<aside>
+  <h2>Program library</h2>
+  <div id="library"></div>
+  <p><button id="digger">Add / run Digger</button></p>
+
+  <label class="file-button">
+    Import .jsdos / restore backup
+    <input id="bundle" type="file" accept=".jsdos">
+  </label>
+
+  <p class="muted">
+    Digger downloads on first use. Imported bundles and saved
+    files stay in this browser profile on this website.
+  </p>
+
+  <h2>Files in the active program</h2>
+  <button id="refresh">Refresh file list</button>
+  <pre id="file-list">Start a program to inspect its files.</pre>
+
+  <div class="notice">
+    Save inside the game first. “Save files” preserves disk
+    changes, not the current CPU/RAM state.
+  </div>
+</aside>
+
+<section>
+  <div class="toolbar">
+    <label class="file-button">
+      Upload files
+      <input id="files" type="file" multiple>
+    </label>
+    <label class="file-button">
+      Upload folder
+      <input id="folder" type="file" webkitdirectory multiple>
+    </label>
+    <button id="save">Save files</button>
+    <button id="backup">Download backup</button>
+    <button id="pause">Pause</button>
+    <button id="fullscreen">Fullscreen</button>
+    <button id="restart">Restart DOS</button>
+  </div>
+
+  <div id="screen">
+    <div id="dos">
+      <div id="placeholder">
+        DOS Desk<br>
+        Browser-based DOSBox / WebAssembly<br><br>
+        Choose DOS Workspace to begin.<br>
+        No Linux environment required.
+      </div>
+    </div>
+  </div>
+
+  <div id="status" role="status" aria-live="polite">
+    Opening database…
+  </div>
+  <pre id="log" aria-label="Diagnostic log"></pre>
+
+  <details>
+    <summary>Instructions, disk images, shortcuts, and storage</summary>
+    <ul>
+      <li>
+        In DOS Workspace, enter <code>DIR</code> to list files.
+        Run a program by typing its filename, such as
+        <code>GAME.EXE</code>.
+      </li>
+      <li>
+        Enter <code>DEMO</code> for the included batch demonstration.
+        It writes a small file you can use to check persistence.
+      </li>
+      <li>
+        Upload the complete game folder, not only its executable.
+        Games often require data files beside the executable.
+        Folder uploads preserve the selected folder’s contents
+        relative to the DOS drive root.
+      </li>
+      <li>
+        Uploaded files are placed on the emulated C: drive.
+        If a running game does not see new files, save your game,
+        choose Save files, then Restart DOS.
+      </li>
+      <li>
+        For a floppy image named <code>DISK.IMG</code>, use
+        <code>IMGMOUNT A C:\DISK.IMG -t floppy</code>, then
+        <code>A:</code>. For an ISO, use
+        <code>IMGMOUNT D C:\DISC.ISO -t iso</code>.
+        Some images require additional DOSBox configuration;
+        accepting an upload does not guarantee it can boot.
+      </li>
+      <li>
+        Click the emulator before typing. Game keyboard controls
+        are passed to DOS. Ctrl+Alt+S saves files; Ctrl+Alt+F toggles
+        fullscreen when Chrome does not reserve those shortcuts.
+        The toolbar is always an alternative.
+      </li>
+      <li>
+        Filesystem snapshots are saved approximately every minute
+        while running and before switching programs. Use Save files
+        before closing the tab: browser shutdown cannot reliably
+        finish asynchronous saving.
+      </li>
+      <li>
+        IndexedDB storage is local to this website and Chrome profile.
+        It is not cloud synchronization. Clearing site data removes it.
+        Download backups regularly; private browsing is not suitable
+        for durable saves.
+      </li>
+      <li>
+        The page and emulator assets need a network connection on
+        initial loading. This implementation is not a fully offline PWA.
+      </li>
+    </ul>
+  </details>
+</section>
+</main>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const encoder = new TextEncoder();
+
+let db;
+let player = null;
+let active = null;
+let objectURL = null;
+let busy = false;
+let saving = null;
+let ready = false;
+let paused = false;
+let bootTimer = null;
+
+function log(message) {
+  $("log").textContent +=
+    new Date().toLocaleTimeString() + "  " + message + "\n";
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function status(message) {
+  $("status").textContent = message;
+  log(message);
+}
+
+function report(error) {
+  console.error(error);
+  status("Error: " + (error?.message || String(error)));
+}
+
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("dos-desk", 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("programs", { keyPath: "id" });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () =>
+      status("Database upgrade blocked. Close other DOS Desk tabs.");
+  });
+}
+
+function database(mode, operation) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("programs", mode);
+    const request = operation(tx.objectStore("programs"));
+    tx.oncomplete = () => resolve(request.result);
+    tx.onerror = () => reject(tx.error || request.error);
+    tx.onabort = () => reject(tx.error || new Error("Database aborted."));
+  });
+}
+
+const get = id => database("readonly", store => store.get(id));
+const put = item => database("readwrite", store => store.put(item));
+const all = () => database("readonly", store => store.getAll());
+
+async function renderLibrary() {
+  $("library").replaceChildren();
+  for (const item of await all()) {
+    const row = document.createElement("div");
+    row.className = "library-row";
+
+    const run = document.createElement("button");
+    run.textContent = item.title;
+    run.className = active?.id === item.id ? "selected" : "";
+    run.onclick = () => guard(() => launch(item.id));
+    row.append(run);
+
+    if (item.id !== "workspace") {
+      const remove = document.createElement("button");
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", "Delete " + item.title);
+      remove.onclick = () => guard(async () => {
+        if (active?.id === item.id)
+          throw new Error("Switch to DOS Workspace before deleting this program.");
+        if (!confirm("Delete this program and its local saves?")) return;
+        await database("readwrite", store => store.delete(item.id));
+        await renderLibrary();
+      });
+      row.append(remove);
+    }
+    $("library").append(row);
+  }
+}
+
+async function guard(task) {
+  if (busy) {
+    status("Another operation is in progress.");
+    return;
+  }
+  busy = true;
+  try {
+    await task();
+  } catch (error) {
+    report(error);
+  } finally {
+    busy = false;
+  }
+}
+
+async function loadEngine() {
+  if (typeof window.Dos === "function") return;
+
+  await new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://v8.js-dos.com/latest/js-dos.js";
+
+    const timer = setTimeout(() => {
+      script.remove();
+      reject(new Error(
+        "js-dos CDN did not respond within 25 seconds. Check the connection " +
+        "or whether this Chromebook blocks external emulator resources."
+      ));
+    }, 25000);
+
+    script.onload = () => {
+      clearTimeout(timer);
+      if (typeof window.Dos === "function") resolve();
+      else reject(new Error("js-dos loaded without its expected Dos API."));
+    };
+    script.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error("Could not load the js-dos engine from its CDN."));
+    };
+    document.head.append(script);
+  });
+}
+
+async function fetchBundle(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok)
+      throw new Error("Bundle download returned HTTP " + response.status);
+
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes[0] !== 0x50 || bytes[1] !== 0x4b)
+      throw new Error("The server did not return a ZIP-based js-dos bundle.");
+    return bytes;
+  } catch (error) {
+    if (error.name === "AbortError")
+      throw new Error("Bundle download timed out after 30 seconds.");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const workspaceConfig = `
+[sdl]
+autolock=false
+[dosbox]
+memsize=32
+[cpu]
+core=auto
+cycles=auto
+[mixer]
+rate=44100
+[autoexec]
+@echo off
+mount c .
+c:
+cls
+echo DOS Desk - persistent workspace
+echo.
+echo Type DIR to list files.
+echo Type DEMO for the included demonstration.
+echo Upload complete game folders using the toolbar.
+echo.
+`;
+
+const demoBatch = `@echo off
+cls
+echo ============================================
+echo           DOS DESK DEMONSTRATION
+echo ============================================
+echo.
+ver
+echo.
+echo Writing a test file to the emulated drive...
+echo This file was created inside DOS.>PERSIST.TXT
+echo.
+type PERSIST.TXT
+echo.
+echo Click Save files, reopen this workspace,
+echo then type TYPE PERSIST.TXT to check persistence.
+echo.
+pause
+`;
+
+async function saveSnapshot(announce = true) {
+  if (saving) return saving;
+  if (!player || !active || !ready) return false;
+
+  const currentPlayer = player;
+  const currentId = active.id;
+
+  saving = (async () => {
+    const snapshot = await currentPlayer.editor.snapshot();
+    const item = await get(currentId);
+    if (!item) throw new Error("Active program is missing from the database.");
+
+    item.bundle = snapshot.bundle;
+    item.savedAt = Date.now();
+    await put(item);
+
+    for (const warning of snapshot.warnings || [])
+      log("Snapshot warning: " + warning);
+
+    if (announce) status("Filesystem saved to IndexedDB.");
+    return true;
+  })();
+
+  try {
+    return await saving;
+  } finally {
+    saving = null;
+  }
+}
+
+async function launch(id) {
+  let item = await get(id);
+  if (!item) throw new Error("Program was not found.");
+
+  await loadEngine();
+
+  if (!item.bundle && item.source) {
+    status("Downloading " + item.title + " — 30-second timeout…");
+    item.bundle = await fetchBundle(item.source);
+    await put(item);
+  }
+
+  if (player) {
+    if (!ready)
+      throw new Error(
+        "The current emulator is still starting. If it remains stuck, " +
+        "reload this page and choose the other program."
+      );
+
+    await saveSnapshot(false);
+    clearTimeout(bootTimer);
+    await player.stop();
+    player = null;
+  }
+
+  if (objectURL) URL.revokeObjectURL(objectURL);
+  objectURL = null;
+  $("dos").replaceChildren();
+
+  active = item;
+  ready = false;
+  paused = false;
+  $("pause").textContent = "Pause";
+
+  const options = {
+    theme: "dark",
+    lang: "en",
+    backend: "dosbox",
+    renderBackend: "canvas",
+    renderAspect: "4/3",
+    autoStart: false,
+    autoSave: false,
+    fsChanges: { local: false },
+    onEvent(event) {
+      if (event === "emu-ready")
+        status("Engine ready. Click the player's Play button to start.");
+      if (event === "ci-ready") {
+        clearTimeout(bootTimer);
+        ready = true;
+        status(
+          active.title +
+          " is running. Click inside the emulator to use the keyboard."
+        );
+      }
+      if (event === "bnd-play") {
+        clearTimeout(bootTimer);
+        status("Starting DOS…");
+        bootTimer = setTimeout(() => {
+          if (!ready) status(
+            "DOS has not reported ready after 45 seconds. " +
+            "Check the player for an error; reload if startup remains stuck."
+          );
+        }, 45000);
+      }
+    }
+  };
+
+  if (item.bundle) {
+    objectURL = URL.createObjectURL(
+      new Blob([item.bundle], { type: "application/zip" })
+    );
+    options.url = objectURL;
+  } else {
+    options.dosboxConf = workspaceConfig;
+    options.initFs = [
+      { path: "DEMO.BAT", contents: encoder.encode(demoBatch) }
+    ];
+  }
+
+  status("Preparing " + item.title + "…");
+  player = window.Dos($("dos"), options);
+  player.setNoCloud(true);
+
+  bootTimer = setTimeout(() => {
+    if (!ready) status(
+      "If the player shows Play, click it. Otherwise inspect its error " +
+      "message; emulator assets may still be loading."
+    );
+  }, 45000);
+
+  await renderLibrary();
+  $("file-list").textContent = "Use Refresh file list after DOS starts.";
+}
+
+function requireReady() {
+  if (!player || !ready)
+    throw new Error("Start a program and click Play before using this action.");
+}
+
+function uploadPath(file, folderUpload) {
+  let parts = (file.webkitRelativePath || file.name).split("/");
+  if (folderUpload && parts.length > 1) parts.shift();
+
+  if (!parts.length || parts.some(part =>
+    !part || part === "." || part === ".." ||
+    /[\\:\x00-\x1f]/.test(part)
+  )) throw new Error("Unsupported upload path: " + file.name);
+
+  return parts.join("/");
+}
+
+async function uploadFiles(fileList, folderUpload) {
+  requireReady();
+  const files = Array.from(fileList);
+  if (!files.length) return;
+
+  if (!confirm(
+    "Upload " + files.length + " file(s) into this program? " +
+    "Files with identical paths will be replaced."
+  )) return;
+
+  const operations = [];
+  for (const file of files) {
+    operations.push({
+      path: uploadPath(file, folderUpload),
+      contents: new Uint8Array(await file.arrayBuffer())
+    });
+  }
+
+  await player.editor.files(operations);
+  await saveSnapshot(false);
+  status(
+    "Uploaded and saved " + files.length +
+    " file(s). Restart DOS if the running program does not see them."
+  );
+  await showFiles();
+}
+
+async function showFiles() {
+  requireReady();
+  const root = await player.editor.tree();
+  const lines = [];
+
+  function walk(node, prefix) {
+    const path = [prefix, node.name].filter(Boolean).join("/");
+    if (node.nodes !== null) {
+      if (path) lines.push(path + "/");
+      for (const child of node.nodes) walk(child, path);
+    } else {
+      lines.push(path + "  (" + (node.size ?? "?") + " bytes)");
+    }
+  }
+
+  walk(root, "");
+  $("file-list").textContent = lines.join("\n") || "(empty)";
+}
+
+function download(bytes, filename) {
+  const url = URL.createObjectURL(
+    new Blob([bytes], { type: "application/zip" })
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+async function fullscreen() {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await $("screen").requestFullscreen();
+}
+
+$("digger").onclick = () => guard(async () => {
+  if (!await get("digger")) {
+    await put({
+      id: "digger",
+      title: "Digger",
+      source: "https://v8.js-dos.com/bundles/digger.jsdos"
+    });
+  }
+  await launch("digger");
+});
+
+$("bundle").onchange = event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+
+  guard(async () => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes[0] !== 0x50 || bytes[1] !== 0x4b)
+      throw new Error("This is not a ZIP-based .jsdos bundle.");
+
+    const id = crypto.randomUUID();
+    await put({
+      id,
+      title: file.name.replace(/\.jsdos$/i, ""),
+      bundle: bytes
+    });
+    await renderLibrary();
+    status("Bundle imported. Its own player will validate its DOS configuration.");
+    await launch(id);
+  });
+};
+
+for (const id of ["files", "folder"]) {
+  $(id).onchange = event => {
+    const files = Array.from(event.target.files);
+    event.target.value = "";
+    guard(() => uploadFiles(files, id === "folder"));
+  };
+}
+
+$("save").onclick = () => guard(async () => {
+  requireReady();
+  await saveSnapshot();
+});
+
+$("refresh").onclick = () => guard(showFiles);
+
+$("backup").onclick = () => guard(async () => {
+  requireReady();
+  await saveSnapshot(false);
+  const item = await get(active.id);
+  const name = item.title.replace(/[^a-z0-9_-]/gi, "_");
+  download(item.bundle, name + "-backup.jsdos");
+  status("Backup download requested. Keep it outside browser site storage.");
+});
+
+$("pause").onclick = () => guard(async () => {
+  requireReady();
+  paused = !paused;
+  player.setPaused(paused);
+  $("pause").textContent = paused ? "Resume" : "Pause";
+  status(paused ? "Emulation paused." : "Emulation resumed.");
+});
+
+$("fullscreen").onclick = () => guard(fullscreen);
+
+$("restart").onclick = () => guard(async () => {
+  requireReady();
+  if (!confirm(
+    "Restart DOS? Unsaved in-game progress will be lost. " +
+    "Filesystem changes will be saved first."
+  )) return;
+  const id = active.id;
+  await launch(id);
+});
+
+$("storage").onclick = () => guard(async () => {
+  if (!navigator.storage?.persist)
+    throw new Error("Persistent-storage requests are unavailable in this context.");
+
+  const granted = await navigator.storage.persist();
+  status(granted
+    ? "Chrome granted persistent storage. Backups are still recommended."
+    : "Chrome did not grant persistent storage. Data is still saved, " +
+      "but browser eviction remains possible.");
+});
+
+document.addEventListener("keydown", event => {
+  if (!event.ctrlKey || !event.altKey || event.repeat) return;
+  if (event.code === "KeyS") {
+    event.preventDefault();
+    guard(async () => {
+      requireReady();
+      await saveSnapshot();
+    });
+  }
+  if (event.code === "KeyF") {
+    event.preventDefault();
+    guard(fullscreen);
+  }
+}, true);
+
+setInterval(() => {
+  if (!busy && ready && !saving) {
+    guard(async () => {
+      await saveSnapshot(false);
+      log("Automatic filesystem snapshot saved.");
+    });
+  }
+}, 60000);
+
+window.addEventListener("beforeunload", event => {
+  if (ready) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
+});
+
+(async () => {
+  try {
+    if (!["https:", "http:"].includes(location.protocol))
+      throw new Error(
+        "Open this app through an HTTPS website, not directly as a local file."
+      );
+
+    if (!window.indexedDB || !window.WebAssembly)
+      throw new Error("This browser lacks IndexedDB or WebAssembly support.");
+
+    db = await openDatabase();
+    db.onversionchange = () => {
+      db.close();
+      status("Database changed in another tab. Reload this page.");
+    };
+
+    if (!await get("workspace"))
+      await put({ id: "workspace", title: "DOS Workspace" });
+
+    await renderLibrary();
+    status("Ready. Choose DOS Workspace or add Digger.");
+  } catch (error) {
+    report(error);
+  }
+})();
+</script>
+</body>
+</html>
